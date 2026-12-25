@@ -1,16 +1,16 @@
 import * as THREE from "three";
-import './style.css';
+import "../../src/style.css";
 
-import { FullScreenPass } from "./core/FullScreenPass";
-import { createHDRTarget } from "./core/renderTargets";
+import { FullScreenPass } from "../../src/core/FullScreenPass";
+import { createHDRTarget } from "../../src/core/renderTargets";
 
-import commonGlsl from "./shaders/common/common.glsl?raw";
+import commonGlsl from "../../src/shaders/common/common.glsl?raw";
 import sceneGlsl from "./shaders/sdf/scene.glsl?raw";
 import sdfDebugFrag from "./shaders/passes/sdf_debug.frag.glsl?raw";
 import presentFrag from "./shaders/passes/present.frag.glsl?raw";
 
-import spaceGlsl from "./shaders/common/space.glsl?raw";
-import { DebugRegistry } from "./core/debug";
+import spaceGlsl from "../../src/shaders/common/space.glsl?raw";
+import { DebugRegistry } from "../../src/core/debug";
 
 const debugModes = ["scene", "grid", "both"];
 let debugIndex = 2; // inital value to grid

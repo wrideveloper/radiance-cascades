@@ -1,16 +1,17 @@
 import * as THREE from "three";
-import './style.css';
+import "../../src/style.css";
 
-import { FullScreenPass } from "./core/FullScreenPass";
-import { createHDRTarget } from "./core/renderTargets";
+import { FullScreenPass } from "../../src/core/FullScreenPass";
+import { createHDRTarget, createPingPong } from "../../src/core/renderTargets";
 
-import commonGlsl from "./shaders/common/common.glsl?raw";
+import commonGlsl from "../../src/shaders/common/common.glsl?raw";
 import sceneGlsl from "./shaders/sdf/scene.glsl?raw";
 import sdfDebugFrag from "./shaders/passes/sdf_debug.frag.glsl?raw";
 import presentFrag from "./shaders/passes/present.frag.glsl?raw";
+import trailFrag from "./shaders/passes/trail.frag.glsl?raw";
 
-import spaceGlsl from "./shaders/common/space.glsl?raw";
-import { DebugRegistry } from "./core/debug";
+import spaceGlsl from "../../src/shaders/common/space.glsl?raw";
+import { DebugRegistry } from "../../src/core/debug";
 
 const debugModes = ["scene", "grid", "both"];
 let debugIndex = 2; // inital value to grid
@@ -36,9 +37,24 @@ function getBufferSize() {
 let { width, height } = getBufferSize();
 let sceneTarget = createHDRTarget(width, height);
 
+let pingPong = createPingPong(width, height);
+
+function clearTarget(t: THREE.WebGLRenderTarget) {
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(t);
+  renderer.setClearColor(0x000000, 1);
+  renderer.clear();
+  renderer.setRenderTarget(prev);
+}
+
+clearTarget(pingPong.read());
+clearTarget(pingPong.write());
+
 const registry = new DebugRegistry();
+registry.register("final", () => pingPong.read().texture);
 registry.register("scene", () => sceneTarget.texture);
-registry.register("final", () => sceneTarget.texture);
+registry.register("read", () => pingPong.read().texture);
+registry.register("write", () => pingPong.write().texture);
 
 const sdfPass = new FullScreenPass(sdfFragmentShader, {
   uResolution: { value: new THREE.Vector2(width, height) },
@@ -62,13 +78,34 @@ const presentPass = new FullScreenPass(presentFragmentShader, {
 });
 registry.applyTo(presentPass);
 
+const trailPass = new FullScreenPass([commonGlsl, trailFrag].join("\n"), {
+  uScene: { value: null as THREE.Texture | null },
+  uPrev: { value: null as THREE.Texture | null },
+  uDecay: { value: 0 }
+});
+
+let lastTime = 0;
 function animate(time: number) {
   const seconds = time / 1000;
+  const dt = Math.min(seconds - lastTime, 0.1);
+  lastTime = seconds;
+
   sdfPass.material.uniforms.uTime.value = seconds;
   // sdfPass.material.uniforms.uRadius.value = 0.1 + 0.15 * (1 + Math.sin(seconds))
   sdfPass.material.uniforms.uRadius.value = 0.45 + 0.15 * Math.sin(seconds); // range 0.3..0.6
 
+
+  // frame-rate independent
+  trailPass.material.uniforms.uDecay.value = Math.pow(0.9, dt * 60);
+
   sdfPass.render(renderer, sceneTarget); // scene -> HDR texture
+
+  trailPass.material.uniforms.uScene.value = sceneTarget.texture;
+  trailPass.material.uniforms.uPrev.value = pingPong.read().texture;
+  trailPass.render(renderer, pingPong.write());
+  pingPong.swap();
+
+  registry.bind(presentPass);
   presentPass.render(renderer, null); // texture -> canvas
 }
 
@@ -83,6 +120,12 @@ window.addEventListener("resize", () => {
 
   sceneTarget.dispose();
   sceneTarget = createHDRTarget(width, height);
+
+  pingPong.read().dispose();
+  pingPong.write().dispose();
+  pingPong = createPingPong(width, height);
+  clearTarget(pingPong.read());
+  clearTarget(pingPong.write());
 
   // presentPass.material.uniforms.uInput.value = sceneTarget.texture;
   registry.applyTo(presentPass);

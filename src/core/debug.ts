@@ -25,13 +25,22 @@ export class DebugRegistry {
     this.updateLabel();
   }
 
-  applyTo(pass: FullScreenPass) {
+  bind(pass: FullScreenPass) {
     pass.material.uniforms.uInput.value = this.entries[this.activeIndex].getTexture();
+  }
+
+  applyTo(pass: FullScreenPass) {
+    // pass.material.uniforms.uInput.value = this.entries[this.activeIndex].getTexture();
+    this.bind(pass);
     this.updateLabel();
   }
 
+  private lastLabel = "";
   private updateLabel() {
-    this.labelEl.textContent = `view: ${this.entries[this.activeIndex].label}`;
+    const text = `view: ${this.entries[this.activeIndex].label}`;
+    if (text == this.lastLabel) return;
+    this.lastLabel = text;
+    this.labelEl.textContent = text;
   }
 }
 
